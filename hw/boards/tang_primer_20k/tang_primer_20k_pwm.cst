@@ -1,0 +1,3 @@
+// Optional PMOD J14 pin 7. Leave the mic array disconnected when using J14.
+IO_LOC "pwm" T8;
+IO_PORT "pwm" IO_TYPE=LVCMOS33;

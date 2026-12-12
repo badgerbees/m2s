@@ -1,0 +1,168 @@
+// Copyright 2026 Vyrgi Rapabel Fevalend
+// SPDX-License-Identifier: Apache-2.0
+
+module m2s_tiled_core #(
+  parameter WEIGHT_FILE = "weights.mem",
+  parameter integer LANES = @LANES@
+) (
+  input wire clk, rst, start, load_en,
+  input wire [15:0] load_addr,
+  input wire [4*LANES-1:0] load_data,
+  output wire ready,
+  output logic out_valid, out_last,
+  output logic signed [7:0] out_data
+);
+  localparam integer INPUTS = @INPUTS@, HIDDEN = @HIDDEN@, OUTPUTS = @OUTPUTS@;
+  localparam integer ACC_BITS = @ACC_BITS@, WEIGHT_WORDS = @WORDS@;
+  localparam integer LEVELS = $clog2(LANES);
+  localparam integer INPUT_TILES = (INPUTS + LANES - 1) / LANES;
+  localparam integer HIDDEN_TILES = (HIDDEN + LANES - 1) / LANES;
+  localparam integer ACT_TILES = INPUT_TILES > HIDDEN_TILES ? INPUT_TILES : HIDDEN_TILES;
+  localparam integer AW = ACT_TILES > 1 ? $clog2(ACT_TILES) : 1;
+  localparam integer WW = WEIGHT_WORDS > 1 ? $clog2(WEIGHT_WORDS) : 1;
+  localparam integer ROWS = HIDDEN > OUTPUTS ? HIDDEN : OUTPUTS;
+  localparam integer RW = ROWS > 1 ? $clog2(ROWS) : 1;
+  localparam integer EW = $clog2(225 * HIDDEN + 1);
+  localparam integer SHIFT1 = @SHIFT1@, SHIFT2 = @SHIFT2@;
+  localparam integer OUTPUT_BITS = @OUTPUT_BITS@;
+  localparam bit RMS_NORM = @RMS@ != 0;
+
+  typedef enum logic [2:0] {IDLE, FETCH, DRAIN, COMMIT, NORMALIZE} state_t;
+  state_t state;
+  logic layer2;
+  logic [AW-1:0] tile;
+  logic [WW-1:0] weight_addr;
+  logic [RW-1:0] row;
+  logic signed [ACC_BITS-1:0] accumulator;
+  logic [EW-1:0] energy;
+  logic [2:0] gain;
+  logic [LEVELS+1:0] valid_pipe, last_pipe;
+  logic [4*LANES-1:0] hidden_word, updated_word;
+  wire issue = state == FETCH && !rst;
+  wire last_tile = layer2 ? tile == AW'(HIDDEN_TILES-1) : tile == AW'(INPUT_TILES-1);
+  wire last_hidden = row == RW'(HIDDEN-1);
+  wire [LEVELS-1:0] hidden_lane = LEVELS'(row);
+  wire write_hidden = state == COMMIT && !layer2 && !rst && (last_hidden || (&hidden_lane));
+  wire [AW-1:0] hidden_addr = AW'(row >> LEVELS);
+  assign ready = state == IDLE && !rst;
+
+  (* ram_style = "block" *) logic [2*LANES-1:0] weights [0:WEIGHT_WORDS-1];
+  (* ram_style = "block" *) logic [4*LANES-1:0] activations_a [0:ACT_TILES-1];
+  (* ram_style = "block" *) logic [4*LANES-1:0] activations_b [0:ACT_TILES-1];
+  logic [2*LANES-1:0] weight_q;
+  logic [4*LANES-1:0] a_q, b_q;
+
+  initial $readmemh(WEIGHT_FILE, weights);
+  always_ff @(posedge clk) begin
+    if (issue) weight_q <= weights[weight_addr];
+    if (ready && load_en && int'(load_addr) < INPUT_TILES)
+      activations_a[AW'(load_addr)] <= load_data;
+    else if (issue && !layer2) a_q <= activations_a[tile];
+    if (write_hidden) activations_b[hidden_addr] <= updated_word;
+    else if (issue && layer2) b_q <= activations_b[tile];
+  end
+
+  // Quantize the reciprocal RMS to the nearest supported power of two.
+  function automatic [3:0] normalized(input [3:0] x, input [2:0] exponent);
+    case (exponent)
+      0: normalized = x > 3 ? 4'd15 : x << 2;
+      1: normalized = x > 7 ? 4'd15 : x << 1;
+      2: normalized = x;
+      3: normalized = x >> 1;
+      default: normalized = x >> 2;
+    endcase
+  endfunction
+
+  wire signed [ACC_BITS-1:0] tree [1:2*LANES-1];
+  for (genvar lane = 0; lane < LANES; lane++) begin : product
+    wire [1:0] weight = weight_q[2*lane +: 2];
+    wire [3:0] hidden = RMS_NORM ? normalized(b_q[4*lane +: 4], gain) : b_q[4*lane +: 4];
+    wire signed [4:0] x = layer2 ? $signed({1'b0, hidden}) : 5'($signed(a_q[4*lane +: 4]));
+    wire active = (weight == 2'b01 || weight == 2'b10) && x != 0;
+    logic live;
+    logic signed [4:0] term;
+    always_ff @(posedge clk) if (valid_pipe[0]) begin
+      live <= active;
+      if (active) term <= weight[1] ? -x : x;
+    end
+    assign tree[LANES+lane] = live ? ACC_BITS'(term) : '0;
+  end
+
+  for (genvar node = 1; node < LANES; node++) begin : reduction
+    localparam integer STAGE = LEVELS - $clog2(node + 1) + 1;
+    localparam integer WIDTH = 5 + STAGE;
+    logic signed [WIDTH-1:0] sum;
+    always_ff @(posedge clk) if (valid_pipe[STAGE])
+      sum <= WIDTH'(tree[2*node]) + WIDTH'(tree[2*node+1]);
+    assign tree[node] = ACC_BITS'(sum);
+  end
+
+  wire signed [ACC_BITS-1:0] scaled_hidden = accumulator >>> SHIFT1;
+  wire [3:0] relu = scaled_hidden < 0 ? 4'd0 : scaled_hidden > 15 ? 4'd15 : scaled_hidden[3:0];
+  wire [7:0] square = 8'(relu) * 8'(relu);
+  wire signed [ACC_BITS-1:0] scaled_output = accumulator >>> SHIFT2;
+  localparam integer LO = -(1 << (OUTPUT_BITS-1)), HI = (1 << (OUTPUT_BITS-1)) - 1;
+  always_comb begin
+    updated_word = hidden_word;
+    updated_word[4*int'(hidden_lane) +: 4] = relu;
+  end
+
+  always_ff @(posedge clk) begin
+    out_valid <= 1'b0;
+    out_last <= 1'b0;
+    if (rst) begin
+      state <= IDLE;
+      valid_pipe <= '0;
+    end else begin
+      valid_pipe <= {valid_pipe[LEVELS:0], issue};
+      last_pipe <= {last_pipe[LEVELS:0], issue && last_tile};
+      if (valid_pipe[LEVELS+1]) begin
+        accumulator <= accumulator + tree[1];
+        if (last_pipe[LEVELS+1]) state <= COMMIT;
+      end
+      case (state)
+        IDLE: if (start && !load_en) begin
+          state <= FETCH;
+          layer2 <= 1'b0;
+          weight_addr <= '0;
+          tile <= '0;
+          row <= '0;
+          accumulator <= '0;
+          energy <= '0;
+          hidden_word <= '0;
+        end
+        FETCH: begin
+          weight_addr <= weight_addr + 1'b1;
+          tile <= last_tile ? '0 : tile + 1'b1;
+          if (last_tile) state <= DRAIN;
+        end
+        COMMIT: begin
+          accumulator <= '0;
+          row <= row + 1'b1;
+          state <= FETCH;
+          if (!layer2) begin
+            hidden_word <= write_hidden ? '0 : updated_word;
+            energy <= energy + EW'(square);
+            if (last_hidden) state <= NORMALIZE;
+          end else begin
+            out_valid <= 1'b1;
+            out_last <= row == RW'(OUTPUTS-1);
+            out_data <= scaled_output < ACC_BITS'(LO) ? 8'(LO) :
+                        scaled_output > ACC_BITS'(HI) ? 8'(HI) : scaled_output[7:0];
+            if (row == RW'(OUTPUTS-1)) state <= IDLE;
+          end
+        end
+        NORMALIZE: begin
+          gain <= 32'(energy) < 2*HIDDEN   ? 3'd0 :
+                  32'(energy) < 8*HIDDEN   ? 3'd1 :
+                  32'(energy) < 32*HIDDEN  ? 3'd2 :
+                  32'(energy) < 128*HIDDEN ? 3'd3 : 3'd4;
+          row <= '0;
+          layer2 <= 1'b1;
+          state <= FETCH;
+        end
+        default: ;
+      endcase
+    end
+  end
+endmodule

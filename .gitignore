@@ -1,0 +1,12 @@
+/build/**/*
+!/build/**/
+!/build/**/*.md
+/dist/
+/.venv/
+/tools/oss-cad-suite/
+/tools/oss-cad-suite-*.tgz
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.vcd
+*.fst

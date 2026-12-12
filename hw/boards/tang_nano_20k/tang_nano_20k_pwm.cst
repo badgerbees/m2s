@@ -1,0 +1,7 @@
+// J6 side header. These pins are shared with the RGB LCD connector.
+IO_LOC "pwm" 25;
+IO_PORT "pwm" IO_TYPE=LVCMOS33;
+IO_LOC "probe_start" 26;
+IO_PORT "probe_start" IO_TYPE=LVCMOS33;
+IO_LOC "probe_valid" 27;
+IO_PORT "probe_valid" IO_TYPE=LVCMOS33;

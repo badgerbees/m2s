@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: CLI and Verilator smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Install Verilator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends verilator
+
+      - name: Install M2S and check the CLI
+        run: |
+          python -m pip install .
+          m2s --help
+
+      - name: Replay the CartPole golden vectors on the baseline core
+        run: |
+          m2s verify --mode unrolled --target tangnano20k --ii 1 \
+            --weights model/robotics/weights.json \
+            --trajectory model/robotics/golden_trajectory.json \
+            --output build/ci-smoke
+
+      - name: Show Verilator log on failure
+        if: failure()
+        run: |
+          if test -f build/ci-smoke/verilator.log; then
+            cat build/ci-smoke/verilator.log
+          fi

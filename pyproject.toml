@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "model-to-silicon"
+version = "0.1.0"
+description = "Compile ternary PyTorch weight exports into unrolled or BRAM-backed SystemVerilog"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Vyrgi Rapabel Fevalend"}]
+
+[project.urls]
+Repository = "https://github.com/badgerbees/m2s"
+
+[project.scripts]
+m2s = "m2s.__main__:main"
+
+[tool.setuptools]
+packages = ["m2s", "rtl_gen", "sim", "hw"]
+
+[tool.setuptools.package-data]
+sim = ["testbench.cpp", "kv260_tb.sv"]
+rtl_gen = ["tiled_core.sv.in"]
+hw = ["m2s_hybrid_core.sv", "m2s_hybrid_onehot.sv", "m2s_transformer_core.sv", "m2s_kv_cache.sv", "m2s_kv260_*.sv"]
