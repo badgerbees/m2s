@@ -1,0 +1,96 @@
+{
+  "cpu": "Intel Core i9-14900HX",
+  "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch": "2.10.0+cu128",
+  "cuda": "12.8",
+  "batch": 1,
+  "repeats": 5,
+  "platform": "Windows-10-10.0.26300-SP0",
+  "omp_wait_policy": "PASSIVE",
+  "weights_sha256": "64a3346da8062fbeca415aafcaecef39f0c060ce8daca12dad285a81115727f0",
+  "trajectory_sha256": "d37021b2d4b58ea1b04eb2a63d3c61bbb26ffc40c166ebf2709ea3330fa07cf7",
+  "external_runners": [],
+  "runs": [
+    {
+      "backend": "PyTorch eager FP32 CPU",
+      "threads": 1,
+      "mean_us": 10326.319166666666,
+      "median_us": 7890.95,
+      "tokens_per_second": 96.8399275540502,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "PyTorch eager FP32 CPU",
+      "threads": 4,
+      "mean_us": 18031.142291666667,
+      "median_us": 11396.1,
+      "tokens_per_second": 55.459603380877496,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "PyTorch eager FP32 CPU",
+      "threads": 8,
+      "mean_us": 17753.361458333333,
+      "median_us": 12885.55,
+      "tokens_per_second": 56.32736100974305,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "AVX2 packed ternary CPU",
+      "threads": 1,
+      "mean_us": 9722.513541666665,
+      "median_us": 7636.7,
+      "tokens_per_second": 102.85406090867492,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "AVX2 packed ternary CPU",
+      "threads": 4,
+      "mean_us": 15787.980729166666,
+      "median_us": 10698.9,
+      "tokens_per_second": 63.339322308178595,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "AVX2 packed ternary CPU",
+      "threads": 8,
+      "mean_us": 17178.709270833333,
+      "median_us": 10616.15,
+      "tokens_per_second": 58.21159111749089,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "PyTorch compile FP32 CUDA",
+      "threads": 1,
+      "mean_us": 5433.544791666667,
+      "median_us": 4302.0,
+      "tokens_per_second": 184.04191708029768,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    },
+    {
+      "backend": "PyTorch compile FP16 CUDA",
+      "threads": 1,
+      "mean_us": 10117.3340625,
+      "median_us": 4671.75,
+      "tokens_per_second": 98.84026699350672,
+      "samples": 960,
+      "verified_tokens": 192,
+      "verified_logits": 393216
+    }
+  ],
+  "failures": []
+}

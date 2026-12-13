@@ -1,6 +1,7 @@
 /build/**/*
 !/build/**/
 !/build/**/*.md
+/build/software_baselines/
 /dist/
 /reports/kv260_fullchip/*
 !/reports/kv260_fullchip/retry1/

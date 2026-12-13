@@ -17,15 +17,24 @@ The flagship `shared_5m` is a **compact proof-of-concept language model** with 4
 
 The checkpoint used for the routed design scored **32.72** held-out perplexity, 13.37% Rep-4, and 22.04% Distinct-2. A separate continued-training checkpoint scored **16.83** held-out perplexity. [Shared-profile benchmark](build/kv260_transformer/shared_5m/benchmark.md) · [CPU benchmark](build/cpu_baseline/benchmark.md)
 
-### Reference comparison
+### Batch-one `shared_5m` comparison
 
-| System | Decode rate | Power and measurement scope |
-|---|---:|---|
-| M2S `shared_5m` on KV260 | 13,409 tokens/s calculated at the closed full-chip clock using Verilator PL cycles | 4.455 W vectorless on-chip PS+PL estimate |
-| Unoptimized single-thread FP32 PyTorch reference, same checkpoint | 343 tokens/s measured on an i9-14900HX | Power unreported. [CPU benchmark](build/cpu_baseline/benchmark.md) |
-| Lamb Labs KV260, architectural reference | 12,000 FPGA token steps/s reported on a physical KV260 | [Published throughput](https://lamb-labs.com/) |
+| Backend | CPU threads | Mean µs/token | Tokens/s | Timing source |
+|---|---:|---:|---:|---|
+| M2S KV260 PS–PL | — | 74.58 | **13,409** | Verilator PL cycles at the closed 125 MHz clock |
+| PyTorch eager FP32 CPU | 1 | 10,326.32 | 97 | Host wall time |
+| PyTorch eager FP32 CPU | 4 | 18,031.14 | 55 | Host wall time |
+| PyTorch eager FP32 CPU | 8 | 17,753.36 | 56 | Host wall time |
+| AVX2 packed ternary CPU | 1 | 9,722.51 | 103 | Host wall time |
+| AVX2 packed ternary CPU | 4 | 15,787.98 | 63 | Host wall time |
+| AVX2 packed ternary CPU | 8 | 17,178.71 | 58 | Host wall time |
+| PyTorch `torch.compile` CUDA FP32 | 1 host | 5,433.54 | 184 | Host wall time, synchronized per token |
+| PyTorch `torch.compile` CUDA mixed FP16 | 1 host | 10,117.33 | 99 | Host wall time, synchronized per token |
+| Lamb Labs KV260, external architectural reference | — | — | 12,000 token steps/s | [Published board result](https://lamb-labs.com/) |
 
-`shared_5m` targets the same architectural envelope as the external reference: a sub-5M model with a 96-token context and zero external DRAM reads during decode on `xck26`. The checkpoints differ, and topology, token definitions, and workload may differ. The CPU row measures this FP32 reference implementation only.
+The Windows software runs use an i9-14900HX and RTX 4060 Laptop GPU with PyTorch 2.10. Each replays the same two 96-token sequences at batch one and matches all 192 greedy IDs and 393,216 logits. Reported rates include prompt positions and greedy continuation positions. Vivado was idle. The CUDA timings varied between runs on this host. The FPGA rate covers the PL interface and core, with software and PS transport excluded. [Software results](reports/baselines/shared_5m_software_baselines.md) · [Reproduce](benchmarks/README.md)
+
+Lamb Labs reports a physical-board result in the same sub-5M, 96-token, zero-DRAM-read KV260 design space. The checkpoints differ, and topology, token definitions, and workload may differ. The earlier **343 tokens/s** single-thread FP32 result used a different PyTorch build and remains in the [historical CPU benchmark](build/cpu_baseline/benchmark.md).
 
 ## Architecture
 
@@ -76,7 +85,7 @@ The benchmark uses frozen PyTorch exports and runs with Yosys and Verilator. The
 
 `make kv260-sweep` checks block memory for the requested byte and BPE profiles, synthesizes the fitting profile, and measures its AXI cycles at positions 1, 256, and 512. It writes the [KV260 workload matrix](build/kv260_transformer/workload_sweep.md).
 
-### KV260 post-route timing
+### Historical KV260 out-of-context timing
 
 ```bash
 make kv260-vivado                           # shared_5m
@@ -104,7 +113,7 @@ Resume an interrupted implementation with `python -m scripts.run_kv260_vivado --
 <details>
 <summary>Latest Vivado runner status</summary>
 
-- Shared 5M — <!-- kv260-vivado:shared_5m -->**13,412 tokens/s calculated at 125 MHz**. Post-route internal fabric closed (OOC core, not yet on-board), with +0.271 ns setup and +0.010 ns hold. Internal hold is provisional pending PS–PL wrapper integration. AXI boundary hold remains open at -1.954 ns. 2.764 W of estimated on-chip SAIF core power (7.7% net toggle coverage) gives 4,852 tokens/J. Setup-derived core Fmax 129.383 MHz<!-- /kv260-vivado:shared_5m -->
+- Shared 5M — <!-- kv260-vivado:shared_5m -->**13,412 tokens/s calculated at 125 MHz** for the earlier OOC core. The OOC run reported +0.271 ns internal setup, +0.010 ns internal hold, and −1.954 ns boundary hold under its zero-delay I/O model. The OOC run estimated 2.764 W of on-chip PL core power with 7.7% SAIF net coverage, giving 4,852 tokens/J for that scope. Setup-derived internal core Fmax was 129.383 MHz.<!-- /kv260-vivado:shared_5m -->
 - Compact BPE — <!-- kv260-vivado:bpe -->22,386 / 27,983 tokens/s at 200 / 250 MHz, cycle-projected. Vivado timing open (WNS -5.367 ns at 250 MHz / -4.367 ns at 200 MHz)<!-- /kv260-vivado:bpe -->
 
 </details>

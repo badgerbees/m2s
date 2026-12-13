@@ -72,7 +72,8 @@ class MLP:
 
 
 class CachedTransformer:
-    def __init__(self, model):
+    def __init__(self, model, *, linear=F.linear):
+        self.linear = linear
         width, context = model["width"], model["max_seq"]
         self.heads = model.get("heads",1)
         self.head_dim = width//self.heads
@@ -120,11 +121,11 @@ class CachedTransformer:
         self.position += 1
         x = self.embedding[token]
         if self.entry is not None:
-            x = clamp8((F.linear(8*x,self.entry)*self.scales["in"]).floor_())
+            x = clamp8((self.linear(8*x,self.entry)*self.scales["in"]).floor_())
         x = x+self.encoding[pos]
         for layer,weights in enumerate(self.weights):
             def project(name,features):
-                return clamp8((F.linear(features,weights[name])*self.scales[name]).floor_())
+                return clamp8((self.linear(features,weights[name])*self.scales[name]).floor_())
             q,k,v = (project(name,x).view(self.heads,1,self.head_dim) for name in ("q","k","v"))
             self.keys[layer,:,pos:pos+1] = k
             self.values[layer,:,pos:pos+1] = v
@@ -136,8 +137,8 @@ class CachedTransformer:
             mixed = clamp8(x+project("o",context))
             x = clamp8(mixed+project("ff_out",project("ff_in",mixed).clamp_min_(0)))
         if self.exit is not None:
-            x = clamp8((F.linear(x,self.exit)*self.scales["out"]).floor_())
-        logits = (F.linear(x,self.head)*self.scales["head"]).floor_()
+            x = clamp8((self.linear(x,self.exit)*self.scales["out"]).floor_())
+        logits = (self.linear(x,self.head)*self.scales["head"]).floor_()
         return logits if self.exit is not None else clamp8(logits)
 
 
