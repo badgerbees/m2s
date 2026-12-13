@@ -2,6 +2,9 @@
 !/build/**/
 !/build/**/*.md
 /dist/
+/reports/kv260_fullchip/*
+!/reports/kv260_fullchip/retry1/
+/.Xil/
 /.venv/
 /tools/oss-cad-suite/
 /tools/oss-cad-suite-*.tgz
@@ -10,3 +13,8 @@ __pycache__/
 *.egg-info/
 *.vcd
 *.fst
+*.bit
+*.dcp
+*.xsa
+*.log
+*.jou

@@ -6,14 +6,14 @@ M2S is an independent open-source compiler that turns 1.58-bit (`{-1, 0, +1}`) P
 
 The flagship `shared_5m` is a **compact proof-of-concept language model** with 4.92M weight-shared ternary parameters and a 96-token context. It tests bit-exact lowering and on-chip execution on the KV260 (`xck26-sfvc784-2lv-c`).
 
-| Metric | OOC core result |
+| Metric | Full-chip PS–PL result |
 |---|---|
-| **Throughput** | **13,412 tokens/s calculated at 125 MHz** from 9,320 Verilator cycles/token for the 96-position sweep. Weights and KV state remain on chip during decode, with zero external DRAM reads. Setup-derived core Fmax is **129.383 MHz**, calculated from setup slack at the 125 MHz check. |
-| **Energy and power** | **4,852 tokens/J** at **2.764 W** estimated on-chip SAIF core power (7.7% net toggle coverage). Vivado matched 16,713 of 216,098 design nets to the 125 MHz trace and estimated activity for the remainder. |
-| **Bit-exact parity** | **393,216 / 393,216** PyTorch logits and **192 / 192** greedy tokens matched in Verilator on the routed RTL revision. |
-| **FPGA footprint** | **82,024 LUT sites (70.0%)**, **59,104 FFs**, **58 / 64 UltraRAMs (90.6%)**, and **136 / 144 BRAM36 equivalents**, with zero routing errors. |
+| **Throughput** | **13,409 tokens/s** from **9,322 PL cycles/token** at the closed nominal 125 MHz clock. The Verilator sweep includes the AXI4-Lite RTL boundary and covers all 96 context positions. Weights and KV state stay on chip during decode. |
+| **Power** | **4.455 W** Vivado vectorless on-chip estimate for the full PS+PL design. The earlier **2.764 W** estimate covers the OOC PL core and uses SAIF with 7.7% net toggle coverage. |
+| **Bit-exact parity** | **393,216 / 393,216** PyTorch logits and **192 / 192** greedy tokens matched through the registered boundary in Verilator. |
+| **FPGA footprint** | **79,759 LUT sites (68.1%)**, **59,177 FFs**, **132 BRAM36 + 8 BRAM18**, **58 / 64 UltraRAMs**, and **1,152 DSP48E2s**. |
 
-**Verification scope.** At **125 MHz**, post-route internal fabric closed (OOC core, not yet on-board) with **+0.271 ns setup** and **+0.010 ns hold**. The 10 ps hold margin is provisional pending PS–PL wrapper integration. AXI wrapper boundary hold remains open at **−1.954 ns** under the zero-delay I/O model. A full PS–PL `.bit` and physical KV260 execution remain pending.
+**Verification scope.** Vivado 2026.1 closed the full-chip PS–PL design with **+0.033 ns setup**, **+0.010 ns hold**, and **zero routing errors**. Vivado exported the `.bit` and `m2s_kv260.xsa`. Vitis import and board bring-up are pending. The calculated PL throughput excludes processor software and PS transport. [Full-chip reports](reports/kv260_fullchip/retry1/README.md)
 
 The checkpoint used for the routed design scored **32.72** held-out perplexity, 13.37% Rep-4, and 22.04% Distinct-2. A separate continued-training checkpoint scored **16.83** held-out perplexity. [Shared-profile benchmark](build/kv260_transformer/shared_5m/benchmark.md) · [CPU benchmark](build/cpu_baseline/benchmark.md)
 
@@ -21,7 +21,7 @@ The checkpoint used for the routed design scored **32.72** held-out perplexity, 
 
 | System | Decode rate | Power and measurement scope |
 |---|---:|---|
-| M2S `shared_5m` on KV260 | 13,412 tokens/s calculated at 125 MHz from Verilator cycles. Post-route internal fabric closed (OOC core, not yet on-board). | 2.764 W estimated on-chip SAIF core power (7.7% net toggle coverage), yielding an estimated 4,852 tokens/J. |
+| M2S `shared_5m` on KV260 | 13,409 tokens/s calculated at the closed full-chip clock using Verilator PL cycles | 4.455 W vectorless on-chip PS+PL estimate |
 | Unoptimized single-thread FP32 PyTorch reference, same checkpoint | 343 tokens/s measured on an i9-14900HX | Power unreported. [CPU benchmark](build/cpu_baseline/benchmark.md) |
 | Lamb Labs KV260, architectural reference | 12,000 FPGA token steps/s reported on a physical KV260 | [Published throughput](https://lamb-labs.com/) |
 
@@ -56,6 +56,8 @@ The 96-token `shared_5m` profile executes six width-512 layers and has 4,915,200
 The output head reuses a registered comparison tree across eight logits per cycle and breaks ties by lowest token ID. The revised 2,048-lane hybrid uses **8,688 cycles** at position 1 and **10,200 cycles** at position 96. The previous 1,024-lane hybrid averaged **19,547 cycles/token**.
 
 ## KV260 build and verification
+
+[Full-chip PS–PL build and AXI register map](hw/boards/kv260/README.md)
 
 ```bash
 make kv260-benchmark KV260_PROFILE=shared_5m

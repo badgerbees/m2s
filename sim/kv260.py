@@ -15,6 +15,8 @@ from m2s.codegen_kv260 import MEMORIES, SOURCES, write_mem, LEGACY_SHARED_5M, SH
 from .tiled import simulate
 from .toggles import count
 
+MMIO_WRAPPER = Path(__file__).resolve().parents[1]/"hw/boards/kv260/m2s_kv260_axil.v"
+
 
 def fingerprint(build):
     metadata = json.loads((build/"rtl.json").read_text(encoding="utf-8"))
@@ -24,7 +26,7 @@ def fingerprint(build):
     return {file:sha256((build/file).read_bytes()).hexdigest() for file in files}
 
 
-def verify_kv260(build, trajectory, *, trace_window=0, trace_limit=0, capture_tokens=False, workers=1):
+def verify_kv260(build, trajectory, *, trace_window=0, trace_limit=0, capture_tokens=False, workers=1, mmio=False):
     metadata = json.loads((build/"rtl.json").read_text(encoding="utf-8"))
     shared = metadata.get("model_type") in (SHARED_5M, LEGACY_SHARED_5M)
     bpe = shared or metadata.get("model_type") == "kv260_bpe"
@@ -35,6 +37,8 @@ def verify_kv260(build, trajectory, *, trace_window=0, trace_limit=0, capture_to
     with open_trajectory(trajectory,"rt",encoding="utf-8") as stream:
         golden = json.load(stream)
     trace = trace_window or trace_limit
+    if mmio and (not shared or trace or capture_tokens):
+        raise ValueError("MMIO replay needs the shared_5m model and plain parity mode")
     if workers < 1 or (trace and (capture_tokens or workers > 1)):
         raise ValueError("Use full replay for token capture or multiple workers")
     tasks = golden["tasks"][:1] if trace else [*golden["tasks"],golden["stress"]]
@@ -67,7 +71,7 @@ def verify_kv260(build, trajectory, *, trace_window=0, trace_limit=0, capture_to
     write_mem(build/"stim_logits.mem",logits,vocab*logit_bits)
     write_mem(build/"stim_tasks.mem",specs,48)
     bench = build/"kv260_tb.sv"
-    template = Path(__file__).with_name("kv260_tb.sv")
+    template = Path(__file__).with_name("kv260_mmio_tb.sv" if mmio else "kv260_tb.sv")
     tb = (template.read_text(encoding="utf-8")
           .replace("@TASKS@",str(len(specs))).replace("@FRAMES@",str(len(tokens)))
           .replace("@WINDOW@",str(trace_window)).replace("@TRACE@",str(int(bool(trace))))
@@ -82,6 +86,8 @@ def verify_kv260(build, trajectory, *, trace_window=0, trace_limit=0, capture_to
     wide = shared and metadata["lanes"] == 2048
     if wide:
         flags += ("--output-groups","0","--output-split","6000")
+    if mmio:
+        flags += (MMIO_WRAPPER,)
     workers = min(workers,len(tasks))
     invocations = tuple((f"+first_task={len(tasks)*i//workers}",f"+end_task={len(tasks)*(i+1)//workers}")
                         for i in range(workers))
@@ -145,7 +151,10 @@ def verify_kv260(build, trajectory, *, trace_window=0, trace_limit=0, capture_to
                      trace_window=trace_window)
         filename = "activity.json"
     else:
-        filename = "verified.json"
+        filename = "verified_mmio.json" if mmio else "verified.json"
+        if mmio:
+            stats["mmio_wrapper_sha256"] = sha256(MMIO_WRAPPER.read_bytes()).hexdigest()
+            stats["mmio_harness_sha256"] = sha256(template.read_bytes()).hexdigest()
     (build/filename).write_text(json.dumps(stats,indent=2)+"\n",encoding="utf-8")
     return stats
 
@@ -157,6 +166,7 @@ if __name__ == "__main__":
     parser.add_argument("--trace-limit",type=int,default=0)
     parser.add_argument("--capture-tokens",action="store_true")
     parser.add_argument("--workers",type=int,default=1)
+    parser.add_argument("--mmio",action="store_true",help="Replay through the registered KV260 AXI4-Lite bridge")
     args = parser.parse_args()
     verify_kv260(args.build.resolve(),args.trajectory,trace_limit=args.trace_limit,
-                 capture_tokens=args.capture_tokens,workers=args.workers)
+                 capture_tokens=args.capture_tokens,workers=args.workers,mmio=args.mmio)

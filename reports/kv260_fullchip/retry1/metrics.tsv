@@ -1,0 +1,10 @@
+wns_ns	0.033
+whs_ns	0.010
+clock_hz	124998749
+power_activity	vectorless
+clb_lut_sites	79759
+ff	59177
+bram36	132
+bram18	8
+uram	58
+dsp	1152

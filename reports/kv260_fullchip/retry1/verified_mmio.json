@@ -1,0 +1,32 @@
+{
+  "frames": 192,
+  "logits": 393216,
+  "prompts": 1,
+  "completion_cycles": 763302,
+  "completion_tokens": 81,
+  "suite_cycles": 894912,
+  "max_completion_token_cycles": 10202,
+  "max_context_token_cycles": 10202,
+  "trajectory_sha256": "d37021b2d4b58ea1b04eb2a63d3c61bbb26ffc40c166ebf2709ea3330fa07cf7",
+  "rtl": {
+    "m2s_kv260_dot.sv": "d684d95ba90f557f08a53f39b480f373ab9398486d5de5b8f70adb07d3056f69",
+    "m2s_kv260_bpe_attention.sv": "8ceb81f74eb37ee1e01a213c564c3eeaede31e5d7bac16407e0f87e8ee903398",
+    "m2s_kv260_shared_top.sv": "91487a7330579ac778d3f912e3dd9c2e3cac542cd2e1063af5f252ce762fe241",
+    "m2s_kv260_hybrid.sv": "8d13798641f60e8717ede7ca5aa36e2abcb5979290a31b05b86fb598f1f00489",
+    "m2s_kv260_shared_weights.sv": "51cfe1ce9ca1be0808ce3de2e832e07dbaab3dc11f0e20b7fc01763e15b60376",
+    "m2s_kv260_hybrid_pins.sv": "84958c89c894e0c5466b3689c8fe37111204df918c591f9a725763e53ad51cfd",
+    "rtl.json": "dce5afb2137b1876109d980bebdadd90193044aa7de238d7a0fd2e6a07ecdc41",
+    "kv260_boot.mem": "fadf8827ba3e68cf1857962dca3e6174e9dc33a82836915b66db0d65bb5972b4"
+  },
+  "context_cycles": {
+    "tokens": 96,
+    "total": 894912,
+    "at_positions": {
+      "1": 8690,
+      "95": 10178,
+      "96": 10202
+    }
+  },
+  "mmio_wrapper_sha256": "0f14ed81636fba5dddaf5ae4895cdd1546f1c31ab650d28b9d6750809331b247",
+  "mmio_harness_sha256": "9e8fcecc09418adf6587dc8b11cf9b82828b31c1d84236e4c40cf66619963ded"
+}

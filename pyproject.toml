@@ -22,6 +22,6 @@ m2s = "m2s.__main__:main"
 packages = ["m2s", "rtl_gen", "sim", "hw"]
 
 [tool.setuptools.package-data]
-sim = ["testbench.cpp", "kv260_tb.sv"]
+sim = ["testbench.cpp", "kv260_tb.sv", "kv260_mmio_tb.sv"]
 rtl_gen = ["tiled_core.sv.in"]
-hw = ["m2s_hybrid_core.sv", "m2s_hybrid_onehot.sv", "m2s_transformer_core.sv", "m2s_kv_cache.sv", "m2s_kv260_*.sv"]
+hw = ["m2s_hybrid_core.sv", "m2s_hybrid_onehot.sv", "m2s_transformer_core.sv", "m2s_kv_cache.sv", "m2s_kv260_*.sv", "boards/kv260/m2s_kv260_axil.v"]
